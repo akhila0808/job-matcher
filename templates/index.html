@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Resume Matching Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            background: #1e1e2f;
+            color: white;
+            font-family: Arial;
+            text-align: center;
+        }
+
+        textarea {
+            width: 60%;
+            height: 120px;
+            border-radius: 10px;
+            padding: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #4a6cf7;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin-top: 20px;
+        }
+
+        .card {
+            background: #2b2b40;
+            padding: 15px;
+            border-radius: 10px;
+            min-width: 120px;
+        }
+
+        #chart-container {
+            width: 600px;
+            height: 400px;
+            margin: 30px auto;
+        }
+
+        #results {
+            margin-top: 20px;
+        }
+
+        .top {
+            color: gold;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>🚀 AI Resume Matching Dashboard</h1>
+
+<textarea id="jobDesc" placeholder="Paste Job Description"></textarea><br><br>
+
+<input type="file" id="resumes" multiple><br><br>
+
+<button onclick="matchResumes()">Match Resumes</button>
+<button onclick="downloadReport()">Download Report</button>
+
+<div class="stats">
+    <div class="card" id="avg">Avg Score</div>
+    <div class="card" id="best">Best Score</div>
+    <div class="card" id="total">Total</div>
+</div>
+
+<div id="chart-container">
+    <canvas id="chart"></canvas>
+</div>
+
+<div id="results"></div>
+
+<script>
+let chartInstance = null;
+
+async function matchResumes() {
+
+    const jobDesc = document.getElementById("jobDesc").value;
+    const files = document.getElementById("resumes").files;
+
+    if (!jobDesc || files.length === 0) {
+        alert("Please enter job description and upload resumes");
+        return;
+    }
+
+    let formData = new FormData();
+    formData.append("jobDescription", jobDesc);
+
+    for (let file of files) {
+        formData.append("resumes", file);
+    }
+
+    try {
+        const response = await fetch("/match", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Server error");
+        }
+
+        // ✅ Stats
+        document.getElementById("avg").innerText = "Avg: " + data.averageScore;
+        document.getElementById("best").innerText = "Best: " + data.bestScore;
+        document.getElementById("total").innerText = "Total: " + data.totalResumes;
+
+        // ✅ Bar Chart
+        const ctx = document.getElementById("chart").getContext("2d");
+
+        if (chartInstance) {
+            chartInstance.destroy();
+        }
+
+        chartInstance = new Chart(ctx, {
+            type: "bar",
+            data: {
+                labels: data.results.map(r => r.fileName),
+                datasets: [{
+                    label: "Match Score (%)",
+                    data: data.results.map(r => r.score),
+                    backgroundColor: "#4CAF50"
+                }]
+            },
+            options: {
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100
+                    }
+                }
+            }
+        });
+
+        // ✅ Results with ranking
+        let html = "";
+        data.results.forEach((r, index) => {
+
+            let medal = "";
+            if (index === 0) medal = "🥇";
+            else if (index === 1) medal = "🥈";
+            else if (index === 2) medal = "🥉";
+
+            html += `
+                <div style="margin-top:20px;">
+                    <h3 class="${index===0 ? 'top' : ''}">
+                        ${medal} ${r.fileName} — ${r.score}%
+                    </h3>
+                    <p><b>Strengths:</b> ${r.strengths.join(", ")}</p>
+                    <p><b>Missing:</b> ${r.missing.join(", ") || "None"}</p>
+                </div>
+            `;
+        });
+
+        document.getElementById("results").innerHTML = html;
+
+    } catch (error) {
+        console.error(error);
+        alert("Backend error! Check CMD.");
+    }
+}
+
+// ✅ Download report
+function downloadReport() {
+    window.location.href = "/download";
+}
+</script>
+
+</body>
+</html>
